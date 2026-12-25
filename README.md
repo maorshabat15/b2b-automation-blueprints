@@ -6,6 +6,8 @@
 
 Every file calls the public Apify Actors of [Maor Data Labs](https://apify.com/maor-data-labs) with your own Apify token. You pay Apify for the results you collect, from $0.002 each (checked 24 December 2026).
 
+See what the data looks like first: [free samples in your browser](https://maorshabat15.github.io/samples/).
+
 ## n8n workflows
 
 | File | What it does |
