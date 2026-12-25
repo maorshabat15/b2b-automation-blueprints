@@ -1,0 +1,300 @@
+{
+  "name": "Shopify App Store Vendor Lead Enricher",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopify App Store vendor lead enricher\n1. Create a Google Sheet with a **Vendors** tab and paste the header row from the guide.\n2. Open **Settings** and choose search terms, one per line.\n3. In both HTTP nodes, pick a *Bearer Auth* credential with your Apify token.\n4. Paste the sheet's address into **Save vendors**.\n\nContact people lawfully: check the privacy and anti-spam rules that apply to you.\n\nGuide: https://maorshabat15.github.io/b2b-automation-blueprints/guides/n8n-shopify-app-store-vendor-leads/\nWhat it costs to run: https://roi-calc-il.netlify.app",
+        "width": 620,
+        "height": 300
+      },
+      "id": "f80dfb4a-7745-4bc0-a6e4-1e127786d096",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "7db4eb33-6022-4e1c-a626-855b801be934",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d74e905e-ad5b-4d74-a6c8-e3ca0aabe6ca",
+              "name": "search_terms",
+              "value": "product reviews",
+              "type": "string"
+            },
+            {
+              "id": "b28763ae-f8d8-473e-a8c2-8940661ca378",
+              "name": "max_results",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "269b5318-901b-454f-adc1-dbf0774ce2c5",
+              "name": "max_charge_usd",
+              "value": 0.2,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "427e98b1-8462-4381-a71e-5eca966b7aea",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~shopify-app-store-vendor-leads/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "memory",
+              "value": "1024"
+            },
+            {
+              "name": "maxItems",
+              "value": "={{ $json.max_results }}"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $json.max_charge_usd }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ categoryUrls: [], searchTerms: $json.search_terms.split(/[\\n,]+/).map((s) => s.trim()).filter(Boolean), maxItems: $json.max_results }) }}",
+        "options": {
+          "timeout": 330000
+        }
+      },
+      "id": "a58f8215-588e-41ee-a71b-d19bf80ef0bf",
+      "name": "Find app vendors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Several apps can share a developer. Keep each developer's most reviewed app and collect the websites to scan.\nconst best = new Map();\nfor (const { json: a } of $input.all()) {\n  if (!a.developerName) continue;\n  const old = best.get(a.developerName);\n  if (!old || (a.reviewCount ?? 0) > (old.reviewCount ?? 0)) best.set(a.developerName, a);\n}\nconst vendors = [...best.values()];\nconst websites = [...new Set(vendors.map((v) => v.developerWebsite).filter((u) => /^https?:/i.test(u ?? '')))];\n// Without a website there is nothing to scan, and an empty list would make the Actor scan its example sites.\nif (!websites.length) return [];\nreturn [{ json: { vendors, websites } }];"
+      },
+      "id": "bfc29852-97fd-46eb-ad31-5a41ab714e1d",
+      "name": "One row per vendor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~schema-org-business-lead-extractor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "memory",
+              "value": "1024"
+            },
+            {
+              "name": "maxItems",
+              "value": "={{ $json.websites.length * 2 }}"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $('Settings').first().json.max_charge_usd }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: $json.websites.map((url) => ({ url })), maxItems: $json.websites.length * 2, maxPagesPerSite: 3 }) }}",
+        "options": {
+          "timeout": 330000
+        }
+      },
+      "id": "ef32743b-9815-4e4c-a923-1d656cb7fe4c",
+      "name": "Read vendor websites",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Adds what each vendor's own website publishes. Vendors whose site publishes nothing are kept with empty cells.\nconst host = (u) => String(u ?? '').toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split(/[/?#]/)[0];\nconst found = new Map();\nfor (const { json: b } of $input.all()) {\n  if (!b.sourceUrl) continue;\n  const key = host(b.sourceUrl);\n  const score = (x) => ['telephone', 'address', 'sameAs', 'email'].filter((k) => x[k]).length;\n  if (!found.has(key) || score(b) > score(found.get(key))) found.set(key, b);\n}\nreturn $('One row per vendor').first().json.vendors.map((v) => {\n  const b = found.get(host(v.developerWebsite)) ?? {};\n  return { json: {\n    Developer: v.developerName, App: v.name, Rating: v.rating ?? '', Reviews: v.reviewCount ?? '', Pricing: v.pricingSummary ?? '', Website: v.developerWebsite ?? '',\n    'Support email': v.supportEmail ?? '', 'Company name': b.name ?? '', Phone: b.telephone ?? '', City: b.address?.city ?? '', Country: b.address?.country ?? '',\n    'Social profiles': (b.sameAs ?? []).join(' '), 'App page': v.appUrl, 'Checked at': v.scrapedAt,\n  } };\n});"
+      },
+      "id": "12e69dac-62c3-4edb-a38e-68ff185215d5",
+      "name": "Merge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Vendors"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Developer"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "ed2ce09b-1845-457b-a686-f58799ab4e92",
+      "name": "Save vendors",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Find app vendors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find app vendors": {
+      "main": [
+        [
+          {
+            "node": "One row per vendor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One row per vendor": {
+      "main": [
+        [
+          {
+            "node": "Read vendor websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read vendor websites": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Save vendors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

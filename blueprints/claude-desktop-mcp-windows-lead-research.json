@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "maor-datalabs": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "github:maorshabat15/maor-datalabs-mcp"
+      ],
+      "env": {
+        "APIFY_TOKEN": "YOUR_APIFY_TOKEN"
+      }
+    }
+  }
+}

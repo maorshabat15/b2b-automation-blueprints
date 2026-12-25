@@ -1,0 +1,285 @@
+{
+  "name": "Schema.org Local Business Lead Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Schema.org local business pipeline\n1. Create a Google Sheet with a **Websites** tab (one column named Website) and a **Leads** tab with the header row from the guide.\n2. Paste the sheet's address into both Google Sheets nodes.\n3. In **Read business details**, create a *Bearer Auth* credential with your Apify token.\n4. Add company homepages to Websites and run it.\n\nContact people lawfully: check the privacy and anti-spam rules that apply to you.\n\nGuide: https://maorshabat15.github.io/b2b-automation-blueprints/guides/n8n-schema-org-local-business-leads/\nWhat it costs to run: https://roi-calc-il.netlify.app",
+        "width": 620,
+        "height": 300
+      },
+      "id": "fab3a24a-4dda-4572-a97c-60ff5ef18ea4",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "cab673c3-c60f-4f0e-a9e9-5045e0358af0",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eacb3bce-cfee-4b19-a811-20d68e742e25",
+              "name": "max_results",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "a342168e-b42a-4890-afe3-1d364598c19b",
+              "name": "pages_per_site",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "722ba317-7539-4be7-abf5-65e31b5171bc",
+              "name": "sites_per_run",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "8e276d45-8a1c-4593-a45c-a083dc11a9c3",
+              "name": "max_charge_usd",
+              "value": 0.25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6452f867-7b61-4e93-a85b-82bb5b850eb6",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Websites"
+        },
+        "options": {}
+      },
+      "id": "2ac55fda-77e3-49e9-aca4-0434c6014c32",
+      "name": "Read website list",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the sheet into one clean list of homepages. An empty list stops here, so nothing is charged.\nconst s = $('Settings').first().json;\nconst seen = new Set();\nfor (const { json } of $input.all()) {\n  const raw = String(json.Website ?? '').trim();\n  const m = /^(?:https?:\\/\\/)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)/i.exec(raw);\n  if (m) seen.add('https://' + m[1].toLowerCase());\n}\nif (!seen.size) return [];\nif (seen.size > s.sites_per_run) console.log('Only the first ' + s.sites_per_run + ' of ' + seen.size + ' websites are read in this run.');\nreturn [{ json: { ...s, websites: [...seen].slice(0, s.sites_per_run) } }];"
+      },
+      "id": "c3e9ff45-0373-42c7-aef7-6d303e8ccad6",
+      "name": "Prepare the list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~schema-org-business-lead-extractor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "memory",
+              "value": "1024"
+            },
+            {
+              "name": "maxItems",
+              "value": "={{ $json.max_results }}"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $json.max_charge_usd }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: $json.websites.map((url) => ({ url })), maxItems: $json.max_results, maxPagesPerSite: $json.pages_per_site }) }}",
+        "options": {
+          "timeout": 330000
+        }
+      },
+      "id": "7b569749-b4da-4715-abda-6753df76a152",
+      "name": "Read business details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keeps records with a phone, an email or a street address, once each.\nconst rows = new Map();\nfor (const { json: b } of $input.all()) {\n  const a = b.address ?? {};\n  if (!b.name || !(b.telephone || b.email || a.street)) continue;\n  const key = [b.name, b.telephone ?? '', a.street ?? '', a.city ?? ''].join('|').toLowerCase();\n  if (rows.has(key)) continue;\n  rows.set(key, { json: {\n    Key: key, Business: b.name, Type: b.entityType ?? '', Phone: b.telephone ?? '', Email: b.email ?? '', Street: a.street ?? '', City: a.city ?? '', Region: a.region ?? '',\n    'Postal code': a.postalCode ?? '', Country: a.country ?? '', Rating: b.aggregateRating?.ratingValue ?? '', Reviews: b.aggregateRating?.reviewCount ?? '',\n    'Price range': b.priceRange ?? '', Website: b.url ?? '', 'Source page': b.sourceUrl ?? '', 'Checked at': b.scrapedAt ?? '',\n  } });\n}\nreturn [...rows.values()];"
+      },
+      "id": "e7692831-1368-4322-a9fa-d9877c49e400",
+      "name": "Clean the leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Key"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "18986f5c-8af0-48ff-a0fc-0a2e58d4defd",
+      "name": "Save leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read website list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read website list": {
+      "main": [
+        [
+          {
+            "node": "Prepare the list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare the list": {
+      "main": [
+        [
+          {
+            "node": "Read business details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read business details": {
+      "main": [
+        [
+          {
+            "node": "Clean the leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean the leads": {
+      "main": [
+        [
+          {
+            "node": "Save leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

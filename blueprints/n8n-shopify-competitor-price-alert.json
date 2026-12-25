@@ -1,0 +1,235 @@
+{
+  "name": "Shopify Competitor Price Alert to Slack / Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopify competitor price alert\n1. Open **Settings** and list the stores to watch, one per line.\n2. In **Read Shopify catalogs**, create a *Bearer Auth* credential with your Apify token.\n3. Connect Slack and set the channel. For Telegram, enable that node and fill in the chat ID.\n4. Run it once. The first run only records prices, so it sends nothing.\n\nGuide: https://maorshabat15.github.io/b2b-automation-blueprints/guides/n8n-shopify-competitor-price-alert/\nWhat it costs to run: https://roi-calc-il.netlify.app",
+        "width": 620,
+        "height": 300
+      },
+      "id": "10d7044b-2c61-4572-a335-769c138f1e43",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "50491078-03ea-4ce6-aaab-2a2f527e9e2e",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6e90db77-34f8-48b5-a722-496d0227073f",
+              "name": "stores",
+              "value": "https://www.allbirds.com\nhttps://kith.com",
+              "type": "string"
+            },
+            {
+              "id": "8c54d639-d15b-42b2-a1d2-cd4bf653ba6b",
+              "name": "max_results",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "98b18d6c-32ba-4a82-a029-9b352a3c969c",
+              "name": "max_charge_usd",
+              "value": 0.25,
+              "type": "number"
+            },
+            {
+              "id": "99427161-ba10-437d-a481-8d6435c97219",
+              "name": "min_change_percent",
+              "value": 1,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f4448626-ab59-4936-ae55-6c1ca1c37f8f",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~shopify-b2b-catalog-monitor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "memory",
+              "value": "1024"
+            },
+            {
+              "name": "maxItems",
+              "value": "={{ $json.max_results }}"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $json.max_charge_usd }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: $json.stores.split(/[\\n,]+/).map((s) => s.trim()).filter(Boolean).map((url) => ({ url })), maxItems: $json.max_results, outputMode: 'product', includeVariants: false, trackChanges: true }) }}",
+        "options": {
+          "timeout": 330000
+        }
+      },
+      "id": "5390058d-0863-47d3-ae19-719684f2360c",
+      "name": "Read Shopify catalogs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keeps real price changes and builds one message. No change means no message.\nconst min = $('Settings').first().json.min_change_percent;\nconst safe = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lines = [];\nfor (const { json: p } of $input.all()) {\n  if (p.changeStatus !== 'price_up' && p.changeStatus !== 'price_down') continue;\n  const now = p.minPrice;\n  const before = p.previousMinPrice;\n  const percent = before ? ((now - before) / before) * 100 : null;\n  if (percent !== null && Math.abs(percent) < min) continue;\n  const arrow = p.changeStatus === 'price_down' ? 'DOWN' : 'UP';\n  const change = percent === null ? '' : ' from ' + before + ' (' + (percent > 0 ? '+' : '') + percent.toFixed(1) + '%)';\n  lines.push(arrow + ' ' + safe(p.storeDomain) + ': ' + safe(p.title) + ' is now ' + now + ' ' + safe(p.currency) + change + '\\n' + safe(p.productUrl));\n}\nif (!lines.length) return [];\nconst shown = lines.slice(0, 15);\nconst more = lines.length > shown.length ? '\\n\\n...and ' + (lines.length - shown.length) + ' more' : '';\nreturn [{ json: { changes: lines.length, text: lines.length + ' competitor price change(s)\\n\\n' + shown.join('\\n\\n') + more } }];"
+      },
+      "id": "36db35c1-2623-49fe-a9ae-7d0b480f9c0b",
+      "name": "Write the alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#price-alerts"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "74e5446e-df64-4f16-a5ae-45383e419b0d",
+      "name": "Send to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ca1a8847-3a9c-482d-a0d8-3efdd2baacf6",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        400
+      ],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Shopify catalogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Shopify catalogs": {
+      "main": [
+        [
+          {
+            "node": "Write the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the alert": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

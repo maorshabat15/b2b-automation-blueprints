@@ -1,0 +1,16 @@
+{
+  "name": "b2b-automation-blueprints",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free n8n workflows, Make.com blueprints and MCP configs for B2B data",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs --check && node --test",
+    "scan": "node scripts/secret-scan.mjs",
+    "check:n8n": "node scripts/n8n-run.mjs",
+    "check:mcp": "node scripts/mcp-run.mjs"
+  }
+}

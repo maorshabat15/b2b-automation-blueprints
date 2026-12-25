@@ -1,0 +1,194 @@
+{
+  "name": "Shopify app vendors to Trello cards",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer YOUR_APIFY_TOKEN"
+          }
+        ],
+        "qs": [
+          {
+            "name": "clean",
+            "value": "true"
+          },
+          {
+            "name": "memory",
+            "value": "1024"
+          },
+          {
+            "name": "maxItems",
+            "value": "20"
+          },
+          {
+            "name": "maxTotalChargeUsd",
+            "value": "0.15"
+          }
+        ],
+        "bodyType": "raw",
+        "parseResponse": true,
+        "authUser": "",
+        "authPass": "",
+        "timeout": "300",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false,
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~shopify-app-store-vendor-leads/run-sync-get-dataset-items",
+        "contentType": "application/json",
+        "data": "{\n  \"categoryUrls\": [],\n  \"searchTerms\": [\n    \"email marketing\"\n  ],\n  \"maxItems\": 20\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Run the Actor"
+        },
+        "restore": {},
+        "parameters": [
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate all states as errors (except for 2xx and 3xx )",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Each app"
+        },
+        "restore": {}
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "filter": {
+        "name": "At least 100 reviews",
+        "conditions": [
+          [
+            {
+              "a": "{{2.reviewCount}}",
+              "b": "100",
+              "o": "number:greaterorequal"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "OAuth oauth_consumer_key=\"YOUR_TRELLO_KEY\", oauth_token=\"YOUR_TRELLO_TOKEN\""
+          }
+        ],
+        "qs": [
+          {
+            "name": "idList",
+            "value": "YOUR_TRELLO_LIST_ID"
+          },
+          {
+            "name": "name",
+            "value": "{{2.developerName}} - {{2.name}}"
+          },
+          {
+            "name": "desc",
+            "value": "Rating {{2.rating}} from {{2.reviewCount}} reviews\nPricing: {{2.pricingSummary}}\nWebsite: {{2.developerWebsite}}\nSupport: {{2.supportEmail}}\nApp page: {{2.appUrl}}"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "authUser": "",
+        "authPass": "",
+        "timeout": "",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false,
+        "url": "https://api.trello.com/1/cards"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Create a Trello card"
+        },
+        "restore": {},
+        "parameters": [
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate all states as errors (except for 2xx and 3xx )",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden"
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "zone": "eu2.make.com"
+  }
+}

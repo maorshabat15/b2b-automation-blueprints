@@ -1,0 +1,344 @@
+{
+  "name": "WooCommerce Catalog Diff to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## WooCommerce catalog diff\n1. Create a Google Sheet with two tabs, **Snapshot** and **Changes**. Paste the header row from the guide into both.\n2. Paste the sheet's address into the three Google Sheets nodes.\n3. In **Read WooCommerce catalogs**, create a *Bearer Auth* credential with your Apify token.\n4. The first run fills Snapshot. Later runs add rows to Changes.\n\nGuide: https://maorshabat15.github.io/b2b-automation-blueprints/guides/n8n-woocommerce-catalog-diff-google-sheets/\nWhat it costs to run: https://roi-calc-il.netlify.app",
+        "width": 620,
+        "height": 300
+      },
+      "id": "33b0b840-ee89-450e-a71a-e557c8858c6f",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "8f4a652e-b884-455a-ac14-86c18d877b60",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8850d2b5-ccc1-450b-a37a-dd6eee8d514d",
+              "name": "stores",
+              "value": "https://woocommerce.com",
+              "type": "string"
+            },
+            {
+              "id": "1246774d-59d2-4771-a80b-6855e98489ef",
+              "name": "max_results",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "7f9590e8-7a94-4855-a38a-78ba25e88bc0",
+              "name": "max_charge_usd",
+              "value": 0.5,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ac2d05a7-1327-4387-a422-b49f2cdd0b13",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~woocommerce-store-api-extractor/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "memory",
+              "value": "1024"
+            },
+            {
+              "name": "maxItems",
+              "value": "={{ $json.max_results }}"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "={{ $json.max_charge_usd }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: $json.stores.split(/[\\n,]+/).map((s) => s.trim()).filter(Boolean).map((url) => ({ url })), maxItems: $json.max_results, includeOutOfStock: true }) }}",
+        "options": {
+          "timeout": 330000
+        }
+      },
+      "id": "ca156ee2-dd67-4abf-a05c-a670f0f33bf0",
+      "name": "Read WooCommerce catalogs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Snapshot"
+        },
+        "options": {}
+      },
+      "id": "939ee1ff-ba9c-4b73-a484-7ce6bad799b0",
+      "name": "Read last snapshot",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compares today's catalog with the Snapshot tab and gives every product a status.\nconst previous = new Map($input.all().filter((i) => i.json.Key).map((i) => [String(i.json.Key), i.json]));\nconst yesNo = (v) => (v ? 'yes' : 'no');\nconst rows = new Map();\nfor (const { json: p } of $('Read WooCommerce catalogs').all()) {\n  if (!p.productId) continue;\n  const key = p.storeUrl + '#' + p.productId;\n  const price = p.prices?.price ?? '';\n  const old = previous.get(key);\n  let status = 'unchanged';\n  if (!previous.size) status = 'baseline';\n  else if (!old) status = 'new';\n  else if (price !== '' && old.Price !== '' && Number(price) < Number(old.Price)) status = 'price_down';\n  else if (price !== '' && old.Price !== '' && Number(price) > Number(old.Price)) status = 'price_up';\n  else if (yesNo(p.isInStock) !== old['In stock']) status = p.isInStock ? 'back_in_stock' : 'out_of_stock';\n  rows.set(key, { json: {\n    Key: key, Store: p.storeUrl, Product: p.name, Price: price, 'Regular price': p.prices?.regular_price ?? '', Currency: p.prices?.currency_code ?? '',\n    'On sale': yesNo(p.onSale), 'In stock': yesNo(p.isInStock), Status: status, 'Previous price': old?.Price ?? '', URL: p.permalink, 'Checked at': p.scrapedAt,\n  } });\n}\nreturn [...rows.values()];"
+      },
+      "id": "91bc1f68-7ab0-4006-a9f5-e907c5fc476d",
+      "name": "Compare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "9afc9993-e075-4805-af48-55d32a2cadba",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "unchanged",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "53d27708-b28f-42f0-a2f1-c0b80d257683",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "baseline",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24beee92-2254-4fac-a339-e5edd17fa425",
+      "name": "Only changes",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Changes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c4524a8b-b931-4e46-ac00-9c35162ddafc",
+      "name": "Add to Changes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Snapshot"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Key"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c0ee24fd-8ab9-41d2-a24c-a8eff68beddd",
+      "name": "Update Snapshot",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read WooCommerce catalogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read WooCommerce catalogs": {
+      "main": [
+        [
+          {
+            "node": "Read last snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read last snapshot": {
+      "main": [
+        [
+          {
+            "node": "Compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare": {
+      "main": [
+        [
+          {
+            "node": "Only changes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only changes": {
+      "main": [
+        [
+          {
+            "node": "Add to Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

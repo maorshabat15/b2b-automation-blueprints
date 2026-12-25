@@ -1,0 +1,220 @@
+{
+  "name": "Company websites to a Google Sheets lead list",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer YOUR_APIFY_TOKEN"
+          }
+        ],
+        "qs": [
+          {
+            "name": "clean",
+            "value": "true"
+          },
+          {
+            "name": "memory",
+            "value": "1024"
+          },
+          {
+            "name": "maxItems",
+            "value": "25"
+          },
+          {
+            "name": "maxTotalChargeUsd",
+            "value": "0.15"
+          }
+        ],
+        "bodyType": "raw",
+        "parseResponse": true,
+        "authUser": "",
+        "authPass": "",
+        "timeout": "300",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false,
+        "url": "https://api.apify.com/v2/acts/maor-data-labs~schema-org-business-lead-extractor/run-sync-get-dataset-items",
+        "contentType": "application/json",
+        "data": "{\n  \"startUrls\": [\n    {\n      \"url\": \"https://www.sweetgreen.com\"\n    }\n  ],\n  \"maxItems\": 25,\n  \"maxPagesPerSite\": 10\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Run the Actor"
+        },
+        "restore": {},
+        "parameters": [
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate all states as errors (except for 2xx and 3xx )",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Each business"
+        },
+        "restore": {}
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "filter": {
+        "name": "Has a phone number",
+        "conditions": [
+          [
+            {
+              "a": "{{2.telephone}}",
+              "o": "exist"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [],
+        "qs": [
+          {
+            "name": "secret",
+            "value": "YOUR_SHEET_SECRET"
+          },
+          {
+            "name": "tab",
+            "value": "Leads"
+          },
+          {
+            "name": "Business",
+            "value": "{{2.name}}"
+          },
+          {
+            "name": "Type",
+            "value": "{{2.entityType}}"
+          },
+          {
+            "name": "Phone",
+            "value": "{{2.telephone}}"
+          },
+          {
+            "name": "Email",
+            "value": "{{2.email}}"
+          },
+          {
+            "name": "Street",
+            "value": "{{2.address.street}}"
+          },
+          {
+            "name": "City",
+            "value": "{{2.address.city}}"
+          },
+          {
+            "name": "Country",
+            "value": "{{2.address.country}}"
+          },
+          {
+            "name": "Website",
+            "value": "{{2.url}}"
+          },
+          {
+            "name": "Source page",
+            "value": "{{2.sourceUrl}}"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "authUser": "",
+        "authPass": "",
+        "timeout": "",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": true,
+        "url": "YOUR_APPS_SCRIPT_URL"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Add a row to Google Sheets"
+        },
+        "restore": {},
+        "parameters": [
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate all states as errors (except for 2xx and 3xx )",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden"
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "zone": "eu2.make.com"
+  }
+}
